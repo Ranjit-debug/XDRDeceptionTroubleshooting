@@ -1,0 +1,24 @@
+let EntityTypes = dynamic({"0": "AdvancedUser", "4": "SimpleHost", "6": "SimpleUser"});
+DeviceProcessEvents
+| where InitiatingProcessParentFileName =~ "mssense.exe"
+| where ProcessCommandLine has_all ("Windows Defender Advanced Threat Protection", "Id", "Descriptor")
+| where ProcessCommandLine contains "eyJ"
+| extend DeceptionAction = iff(ProcessCommandLine has "Uninstall", "Uninstall", "Install")
+| extend Base64EncodedString = replace_string(replace_string(tostring(split(ProcessCommandLine, 'Descriptor ')[1]), '}"', ''), ' -Uninstall', '')
+| extend DeceptionConfiguration = todynamic(base64_decode_tostring(Base64EncodedString))
+| extend EntityType = tostring(DeceptionConfiguration.["EntityType"])
+| extend DeceptionEntityType =  coalesce(EntityTypes[EntityType], strcat('Unknown-', EntityType))
+| extend ScriptResultsSas = tostring(parse_json(DeceptionConfiguration)["ScriptResultsSas"])
+| extend ScriptResultsSas_Parsed = tostring(parse_url(ScriptResultsSas))
+| extend ScriptResultsSas_QueryParameters_ske = todatetime(url_decode(tostring(parse_json(ScriptResultsSas_Parsed)["Query Parameters"]["ske"])))
+| extend ScriptResultsSasStillValid = iff((now() < ScriptResultsSas_QueryParameters_ske), true, false)
+| project
+    Timestamp,
+    DeviceId,
+    DeviceName,
+    DeceptionAction,
+    DeceptionEntityType,
+    DeceptionConfiguration,
+    ScriptResultsSas,
+    ScriptResultsSasStillValid
+| sort by Timestamp asc 
