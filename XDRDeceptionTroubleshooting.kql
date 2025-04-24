@@ -1,4 +1,4 @@
-let EntityTypes = dynamic({"0": "AdvancedUser", "4": "SimpleHost", "6": "SimpleUser"});
+let EntityTypes = dynamic({"0": "AdvancedUser", "4": "SimpleHost", "6": "SimpleUser", "7": "CustomFileLure"});
 DeviceProcessEvents
 | where InitiatingProcessParentFileName =~ "mssense.exe"
 | where ProcessCommandLine has_all ("Windows Defender Advanced Threat Protection", "Id", "Descriptor")
@@ -12,6 +12,8 @@ DeviceProcessEvents
 | extend ScriptResultsSas_Parsed = tostring(parse_url(ScriptResultsSas))
 | extend ScriptResultsSas_QueryParameters_ske = todatetime(url_decode(tostring(parse_json(ScriptResultsSas_Parsed)["Query Parameters"]["ske"])))
 | extend ScriptResultsSasStillValid = iff((now() < ScriptResultsSas_QueryParameters_ske), true, false)
+| extend DeceptionConfiguration_Content = tostring(parse_json(DeceptionConfiguration)["Content"])
+| extend DeceptionLureContent = iff((DeceptionConfiguration_Content startswith "W3siQ" or DeceptionConfiguration_Content startswith "ew"), base64_decode_tostring(DeceptionConfiguration_Content), DeceptionConfiguration_Content)
 | project
     Timestamp,
     DeviceId,
@@ -19,6 +21,7 @@ DeviceProcessEvents
     DeceptionAction,
     DeceptionEntityType,
     DeceptionConfiguration,
+    DeceptionLureContent,
     ScriptResultsSas,
     ScriptResultsSasStillValid
-| sort by Timestamp asc 
+| sort by Timestamp desc 
